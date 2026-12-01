@@ -60,7 +60,7 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (pin.length !== 4 || verifying) return;
+    if (pin.length !== 4) return;
     let cancelled = false;
     setVerifying(true);
     setPinError(null);
@@ -68,6 +68,7 @@ export default function DashboardPage() {
       .then(() => {
         if (cancelled) return;
         setUnlocked(true);
+        setVerifying(false);
         try {
           sessionStorage.setItem(PIN_KEY, "1");
         } catch {
@@ -78,12 +79,12 @@ export default function DashboardPage() {
         if (cancelled) return;
         setPinError(err instanceof Error ? err.message : "Incorrect PIN.");
         setPin("");
-      })
-      .finally(() => !cancelled && setVerifying(false));
+        setVerifying(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [pin, verifying]);
+  }, [pin]);
 
   const categories = useMemo(() => {
     if (!state) return [];

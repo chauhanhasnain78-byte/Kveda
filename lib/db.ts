@@ -95,11 +95,29 @@ function emptyDb(): DB {
   };
 }
 
+let storageWarningLogged = false;
+
+/**
+ * Writes the store to disk. Serverless hosts (Vercel, Netlify) mount the
+ * deployment read-only, so a write there is expected to fail: we keep serving
+ * from memory instead of crashing every API route with a 500.
+ */
 function persist(db: DB): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
-  fs.renameSync(tmp, DB_FILE);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
+    fs.renameSync(tmp, DB_FILE);
+  } catch (err) {
+    if (storageWarningLogged) return;
+    storageWarningLogged = true;
+    const code = (err as NodeJS.ErrnoException)?.code ?? "unknown";
+    console.warn(
+      `[khojati-db] Cannot write ${DB_FILE} (${code}). Running on in-memory state: ` +
+        "changes are lost when this server instance recycles. Deploy on a host with a " +
+        "persistent disk, or connect a hosted database, for durable records."
+    );
+  }
 }
 
 function normalize(db: DB): DB {
