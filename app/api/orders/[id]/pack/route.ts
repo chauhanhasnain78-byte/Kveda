@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { commit, getDb, toggleLine } from "@/lib/db";
+import { toggleLine, withDb } from "@/lib/db";
 import { fail, upper } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +17,7 @@ export async function POST(
     if (!packer) return NextResponse.json({ error: "Select your packer name first." }, { status: 422 });
     const packed = body.packed !== false;
     const via = body.via === "scan" ? "scan" : "tap";
-    const db = getDb();
-    const order = toggleLine(db, id, lineId, packed, packer, via);
-    commit(db);
+    const order = await withDb((db) => toggleLine(db, id, lineId, packed, packer, via));
     return NextResponse.json({ order });
   } catch (error) {
     return fail(error);

@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const addr = body.shipping_address ?? body.billing_address ?? {};
     const customer = body.customer ?? {};
     const lines = Array.isArray(body.line_items) ? body.line_items : [];
-    const result = ingestWebhook("SHOPIFY", {
+    const result = await ingestWebhook("SHOPIFY", {
       externalId: `SHOPIFY-${body.id ?? body.order_number ?? Date.now()}`,
       party:
         [customer.first_name, customer.last_name].filter(Boolean).join(" ") ||

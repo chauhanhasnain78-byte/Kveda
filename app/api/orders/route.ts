@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { commit, createOrder, getDb, listOrders } from "@/lib/db";
+import { createOrder, ensureDb, listOrders, withDb } from "@/lib/db";
 import { fail } from "@/lib/api";
 import { MARKETS, type Channel, type LineInput, type MarketName, type UnitInput } from "@/lib/types";
 
@@ -33,7 +33,7 @@ function lines(raw: unknown): LineInput[] {
 }
 
 export async function GET() {
-  const db = getDb();
+  const db = await ensureDb();
   return NextResponse.json({ orders: listOrders(db) }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -69,9 +69,7 @@ export async function POST(request: Request) {
       source: "MANUAL" as const,
     };
 
-    const db = getDb();
-    const order = createOrder(db, input);
-    commit(db);
+    const order = await withDb((db) => createOrder(db, input));
     return NextResponse.json({ order, state: undefined }, { status: 201 });
   } catch (error) {
     return fail(error);

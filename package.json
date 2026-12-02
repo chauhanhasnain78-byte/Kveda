@@ -8,18 +8,22 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:smoke": "bun scripts/db-smoke.ts"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.3",
     "lucide-react": "^0.469.0",
     "next": "15.1.9",
+    "pg": "^8.23.1",
     "react": "19.0.1",
     "react-dom": "19.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^22.10.6",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
     "autoprefixer": "^10.4.20",

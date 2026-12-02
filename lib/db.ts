@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { PRODUCTS, getProduct } from "./products";
+import { ensureSchema, getStore, hasPostgres, mutateSnapshot, seedIfEmpty } from "./pg-store";
+import { getObject, hasBlobStore, putObject } from "./blob";
 import type {
   Channel,
   ChannelStat,
@@ -464,7 +466,10 @@ function partyScore(a: string, b: string): number {
   return hit / Math.max(ta.size, tb.size);
 }
 
-function storeUpload(fileName: string, dataUrl?: string | null): { url: string; fileName: string } | null {
+async function storeUpload(
+  fileName: string,
+  dataUrl?: string | null
+): Promise<{ url: string; fileName: string } | null> {
   if (!dataUrl || !dataUrl.startsWith("data:")) return null;
   const match = /^data:([\w./+-]+);base64,(.+)$/s.exec(dataUrl);
   if (!match) return null;
@@ -484,13 +489,25 @@ function storeUpload(fileName: string, dataUrl?: string | null): { url: string; 
     .replace(/-+/g, "-")
     .slice(0, 60);
   const stored = `${Date.now()}-${safe || "document"}.${ext}`;
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  fs.writeFileSync(path.join(UPLOAD_DIR, stored), buffer);
+  if (hasBlobStore()) {
+    await putObject(stored, buffer, mime);
+  } else {
+    try {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      fs.writeFileSync(path.join(UPLOAD_DIR, stored), buffer);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code ?? "unknown";
+      throw erpError(
+        `File storage is not writable on this host (${code}). Connect object storage to keep challan photos.`,
+        503
+      );
+    }
+  }
   return { url: `/api/files/${encodeURIComponent(stored)}`, fileName: fileName || stored };
 }
 
 /** Engine D — PDF invoice auto-linker. Attaches to an order, or auto-matches by party in the caption. */
-export function attachInvoice(
+export async function attachInvoice(
   db: DB,
   params: {
     orderId?: string | null;
@@ -499,7 +516,7 @@ export function attachInvoice(
     dataUrl?: string | null;
     sender?: string;
   }
-): { order: Order; autoMatched: boolean } {
+): Promise<{ order: Order; autoMatched: boolean }> {
   const { orderId, caption = "", fileName = "invoice.pdf", sender = "Shahida Aapa" } = params;
   let order: Order | undefined;
   let autoMatched = false;
@@ -526,7 +543,7 @@ export function attachInvoice(
     throw erpError("Cannot attach a bill to an already dispatched order.", 409);
   }
 
-  const stored = storeUpload(fileName, params.dataUrl);
+  const stored = await storeUpload(fileName, params.dataUrl);
   order.invoice = {
     fileName: stored?.fileName || fileName,
     url: stored?.url || "",
@@ -543,7 +560,7 @@ export function attachInvoice(
   return { order, autoMatched };
 }
 
-export function addInward(
+export async function addInward(
   db: DB,
   params: {
     productId: string;
@@ -554,7 +571,7 @@ export function addInward(
     actor: string;
     note?: string;
   }
-): { entry: LedgerEntry; product: string; pcs: number } {
+): Promise<{ entry: LedgerEntry; product: string; pcs: number }> {
   const product = getProduct(params.productId);
   if (!product) throw erpError("Select a valid product from the catalog.", 422);
   const qty = Number(params.qty);
@@ -566,7 +583,7 @@ export function addInward(
   const multiplier =
     params.unit === "dzn" ? 12 : params.unit === "boxes" ? product.boxPackQuantity : 1;
   const pcs = Math.round(qty * multiplier);
-  const stored = storeUpload(`challan-${product.name}-${params.batch}.jpg`, params.challanPhoto);
+  const stored = await storeUpload(`challan-${product.name}-${params.batch}.jpg`, params.challanPhoto);
   if (!stored) throw erpError("Delivery challan photo could not be stored.", 422);
 
   const entry = recordMovement(
@@ -1132,6 +1149,86 @@ export function getDb(): DB {
 export function commit(db: DB): void {
   g.__khojatiDb = db;
   persist(db);
+}
+
+/** True when the durable Postgres store is configured. */
+export const durableStore = hasPostgres;
+
+function seedSnapshot(): Record<string, unknown> {
+  const seeded = emptyDb();
+  seed(seeded);
+  return seeded as unknown as Record<string, unknown>;
+}
+
+/**
+ * Loads the newest snapshot into the in-process cache. File mode is a no-op
+ * (getDb reads the JSON file itself).
+ */
+export async function ensureDb(): Promise<DB> {
+  if (!hasPostgres()) return getDb();
+  const store = await getStore();
+  await ensureSchema(store.sql);
+  const snapshot = await seedIfEmpty(store.sql, seedSnapshot);
+  const db = normalize(snapshot as unknown as DB);
+  g.__khojatiDb = db;
+  return db;
+}
+
+/**
+ * Runs a mutation and persists it durably. With Postgres the whole
+ * read → mutate → write happens inside one row-locked transaction, so two
+ * packers saving at the same moment cannot overwrite each other.
+ */
+export async function withDb<T>(fn: (db: DB) => T | Promise<T>): Promise<T> {
+  if (!hasPostgres()) {
+    const db = getDb();
+    const result = await fn(db);
+    commit(db);
+    return result;
+  }
+  const store = await getStore();
+  await ensureSchema(store.sql);
+  const out = await mutateSnapshot<{ db: DB; value: T }>(store, seedSnapshot, async (data) => {
+    const working = normalize(data as unknown as DB);
+    const value = await fn(working);
+    return { data: working as unknown as Record<string, unknown>, result: { db: working, value } };
+  });
+  g.__khojatiDb = out.db;
+  return out.value;
+}
+
+const UPLOAD_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+};
+
+/** Reads an uploaded file from object storage, falling back to local disk. */
+export async function readUpload(
+  name: string
+): Promise<{ body: Buffer; contentType: string } | null> {
+  const safe = path.basename(name);
+  if (hasBlobStore()) {
+    try {
+      const found = await getObject(safe);
+      if (found) return found;
+    } catch (error) {
+      console.error("[khojati-db] object storage read failed", error);
+    }
+  }
+  const filePath = path.join(UPLOAD_DIR, safe);
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const ext = path.extname(safe).toLowerCase();
+    return {
+      body: fs.readFileSync(filePath),
+      contentType: UPLOAD_TYPES[ext] ?? "application/octet-stream",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function resetDb(): DB {

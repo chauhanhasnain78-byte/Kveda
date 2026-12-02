@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const order = body.payload?.Orders?.[0] ?? body.order ?? body;
     const address = order.ShippingAddress ?? order.shippingAddress ?? {};
     const items = order.OrderItems ?? order.orderItems ?? order.items ?? [];
-    const result = ingestWebhook("AMAZON", {
+    const result = await ingestWebhook("AMAZON", {
       externalId: `AMAZON-${order.AmazonOrderId ?? order.orderId ?? order.id ?? Date.now()}`,
       party:
         order.BuyerInfo?.BuyerName ||

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { commit, getDb, lockOrder, releaseLock, setHold } from "@/lib/db";
+import { lockOrder, releaseLock, setHold, withDb } from "@/lib/db";
 import { fail, upper } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -13,27 +13,19 @@ export async function PATCH(
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const action = upper(body.action);
     const actor = upper(body.actor) || upper(body.packer) || "Operator";
-    const db = getDb();
+    if (action === "lock" && !upper(body.packer)) {
+      return NextResponse.json({ error: "Select your packer name first." }, { status: 422 });
+    }
+    if (!["lock", "release", "hold", "resume"].includes(action)) {
+      return NextResponse.json({ error: "Unknown action." }, { status: 422 });
+    }
 
-    if (action === "lock") {
-      if (!upper(body.packer)) {
-        return NextResponse.json({ error: "Select your packer name first." }, { status: 422 });
-      }
-      const order = lockOrder(db, id, upper(body.packer));
-      commit(db);
-      return NextResponse.json({ order });
-    }
-    if (action === "release") {
-      const order = releaseLock(db, id, actor);
-      commit(db);
-      return NextResponse.json({ order });
-    }
-    if (action === "hold" || action === "resume") {
-      const order = setHold(db, id, action === "hold", actor);
-      commit(db);
-      return NextResponse.json({ order });
-    }
-    return NextResponse.json({ error: "Unknown action." }, { status: 422 });
+    const order = await withDb((db) => {
+      if (action === "lock") return lockOrder(db, id, upper(body.packer));
+      if (action === "release") return releaseLock(db, id, actor);
+      return setHold(db, id, action === "hold", actor);
+    });
+    return NextResponse.json({ order });
   } catch (error) {
     return fail(error);
   }

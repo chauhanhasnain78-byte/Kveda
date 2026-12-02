@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { attachInvoice, commit, getDb } from "@/lib/db";
+import { attachInvoice, withDb } from "@/lib/db";
 import { fail, upper } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +15,15 @@ export async function POST(request: Request) {
         { status: 422 }
       );
     }
-    const db = getDb();
-    const result = attachInvoice(db, {
-      orderId: upper(body.orderId) || null,
-      caption,
-      fileName,
-      dataUrl: typeof body.dataUrl === "string" ? body.dataUrl : null,
-      sender: upper(body.sender) || "Shahida Aapa",
-    });
-    commit(db);
+    const result = await withDb((db) =>
+      attachInvoice(db, {
+        orderId: upper(body.orderId) || null,
+        caption,
+        fileName,
+        dataUrl: typeof body.dataUrl === "string" ? body.dataUrl : null,
+        sender: upper(body.sender) || "Shahida Aapa",
+      })
+    );
     return NextResponse.json({ order: result.order, autoMatched: result.autoMatched });
   } catch (error) {
     return fail(error);

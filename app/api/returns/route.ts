@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addReturn, commit, getClientState, getDb } from "@/lib/db";
+import { addReturn, ensureDb, getClientState, withDb } from "@/lib/db";
 import { fail, num, upper } from "@/lib/api";
 import {
   MARKETS,
@@ -23,20 +23,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Select the rejection reason." }, { status: 422 });
     }
     const condition: ReturnCondition = body.condition === "DAMAGED" ? "DAMAGED" : "RESTOCKABLE";
-    const db = getDb();
-    const record = addReturn(db, {
-      party: upper(body.party),
-      market,
-      reason,
-      productId: upper(body.productId),
-      batch: upper(body.batch),
-      condition,
-      qty: num(body.qty),
-      actor: upper(body.actor) || "Returns Desk",
-      notes: upper(body.notes),
-    });
-    commit(db);
-    return NextResponse.json({ record, state: getClientState(db) }, { status: 201 });
+    const record = await withDb((db) =>
+      addReturn(db, {
+        party: upper(body.party),
+        market,
+        reason,
+        productId: upper(body.productId),
+        batch: upper(body.batch),
+        condition,
+        qty: num(body.qty),
+        actor: upper(body.actor) || "Returns Desk",
+        notes: upper(body.notes),
+      })
+    );
+    return NextResponse.json({ record, state: getClientState(await ensureDb()) }, { status: 201 });
   } catch (error) {
     return fail(error);
   }

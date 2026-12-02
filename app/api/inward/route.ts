@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addInward, commit, getClientState, getDb } from "@/lib/db";
+import { addInward, ensureDb, getClientState, withDb } from "@/lib/db";
 import { fail, num, upper } from "@/lib/api";
 import type { UnitInput } from "@/lib/types";
 
@@ -12,22 +12,22 @@ export async function POST(request: Request) {
     if (!productId) return NextResponse.json({ error: "Select a product from the catalog." }, { status: 422 });
     const unit: UnitInput =
       body.unit === "dzn" || body.unit === "boxes" ? (body.unit as UnitInput) : "pcs";
-    const db = getDb();
-    const result = addInward(db, {
+    const result = await withDb((db) =>
+      addInward(db, {
       productId,
       qty: num(body.qty),
       unit,
       batch: upper(body.batch),
-      challanPhoto: typeof body.challanPhoto === "string" ? body.challanPhoto : null,
-      actor: upper(body.actor) || "Inward Desk",
-      note: upper(body.note),
-    });
-    commit(db);
+        challanPhoto: typeof body.challanPhoto === "string" ? body.challanPhoto : null,
+        actor: upper(body.actor) || "Inward Desk",
+        note: upper(body.note),
+      })
+    );
     return NextResponse.json({
       entry: result.entry,
       product: result.product,
       pcs: result.pcs,
-      state: getClientState(db),
+      state: getClientState(await ensureDb()),
     });
   } catch (error) {
     return fail(error);

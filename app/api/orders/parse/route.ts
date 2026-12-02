@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fail } from "@/lib/api";
-import { getDb } from "@/lib/db";
+import { ensureDb } from "@/lib/db";
 import { parseSampleAnnouncement, parseWhatsAppOrders } from "@/lib/nlp";
 import { getProduct } from "@/lib/products";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     if (!text.trim()) {
       return NextResponse.json({ error: "Paste a WhatsApp message or order text first." }, { status: 422 });
     }
-    getDb();
+    await ensureDb();
 
     const resolve = (order: ReturnType<typeof parseWhatsAppOrders>[number]) => ({
       ...order,

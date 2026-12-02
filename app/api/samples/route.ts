@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { commit, getClientState, getDb, linkSamples } from "@/lib/db";
+import { ensureDb, getClientState, linkSamples, withDb } from "@/lib/db";
 import { fail, upper } from "@/lib/api";
 import { MARKETS, type LineInput, type MarketName, type UnitInput } from "@/lib/types";
 
@@ -24,20 +24,20 @@ export async function POST(request: Request) {
       typeof body.market === "string" && (MARKETS as string[]).includes(body.market)
         ? (body.market as MarketName)
         : null;
-    const db = getDb();
-    const result = linkSamples(db, {
-      party,
-      samples,
-      actor: upper(body.actor) || "Marketing Team",
-      notes: upper(body.notes),
-      market,
-      phone: upper(body.phone),
-    });
-    commit(db);
+    const result = await withDb((db) =>
+      linkSamples(db, {
+        party,
+        samples,
+        actor: upper(body.actor) || "Marketing Team",
+        notes: upper(body.notes),
+        market,
+        phone: upper(body.phone),
+      })
+    );
     return NextResponse.json({
       linked: result.linked,
       order: result.order,
-      state: getClientState(db),
+      state: getClientState(await ensureDb()),
     });
   } catch (error) {
     return fail(error);

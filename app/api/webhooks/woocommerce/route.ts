@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const billing = body.billing ?? {};
     const shipping = body.shipping ?? billing;
     const lines = Array.isArray(body.line_items) ? body.line_items : [];
-    const result = ingestWebhook("WOOCOMMERCE", {
+    const result = await ingestWebhook("WOOCOMMERCE", {
       externalId: `WOO-${body.id ?? body.number ?? Date.now()}`,
       party:
         [billing.first_name, billing.last_name].filter(Boolean).join(" ") ||

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb, productViews } from "@/lib/db";
+import { ensureDb, productViews } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ function cell(value: string | number | null): string {
 }
 
 export async function GET() {
-  const products = productViews(getDb());
+  const products = productViews(await ensureDb());
   const header = [
     "Product Name",
     "Category",
