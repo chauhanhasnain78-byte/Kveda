@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -38,6 +39,7 @@ const PIN_KEY = "khojati.exec.unlocked";
 const PAGE_SIZE = 40;
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { state, error, loading, refresh, lastSync } = useErp();
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
@@ -278,9 +280,10 @@ export default function DashboardPage() {
             <StatCard
               label="Pending orders"
               value={fmtInt(state.metrics.activeOrders)}
-              hint={`${fmtInt(state.metrics.awaitingBill)} awaiting bill · pending + packing`}
+              hint={`${fmtInt(state.metrics.awaitingBill)} awaiting bill · tap to open Order Intake`}
               icon={<ClipboardList className="h-4 w-4" />}
               tone="violet"
+              onClick={() => router.push("/orders")}
             />
           </div>
 
