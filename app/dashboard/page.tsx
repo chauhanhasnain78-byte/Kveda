@@ -7,8 +7,8 @@ import {
   Boxes,
   Check,
   ChevronRight,
+  ClipboardList,
   Delete,
-  IndianRupee,
   Layers,
   Lock,
   PackageCheck,
@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useErp, post } from "@/lib/client";
-import { CHANNEL_SHORT, MOVEMENT_LABEL, fmtCurrency, fmtDateTime, fmtInt, relativeTime } from "@/lib/format";
+import { CHANNEL_SHORT, MOVEMENT_LABEL, fmtDateTime, fmtInt, relativeTime } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import {
   Badge,
@@ -276,11 +276,11 @@ export default function DashboardPage() {
               tone="emerald"
             />
             <StatCard
-              label="Wholesale valuation"
-              value={fmtCurrency(state.metrics.wholesaleValuation)}
-              hint="Live sellable stock × wholesale rate"
-              icon={<IndianRupee className="h-4 w-4" />}
-              tone="amber"
+              label="Pending orders"
+              value={fmtInt(state.metrics.activeOrders)}
+              hint={`${fmtInt(state.metrics.awaitingBill)} awaiting bill · pending + packing`}
+              icon={<ClipboardList className="h-4 w-4" />}
+              tone="violet"
             />
           </div>
 
