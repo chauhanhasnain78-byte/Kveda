@@ -62,6 +62,21 @@ export async function putObject(name: string, body: Buffer, contentType: string)
   }
 }
 
+/** Reports whether the configured bucket is actually reachable (used by /api/health). */
+export async function checkBucket(): Promise<{ configured: boolean; reachable: boolean; bucket?: string; code?: number }> {
+  const cfg = settings();
+  if (!cfg) return { configured: false, reachable: false };
+  try {
+    const res = await fetch(`${cfg.url}/storage/v1/bucket/${cfg.bucket}`, {
+      headers: { Authorization: `Bearer ${cfg.key}` },
+      cache: "no-store",
+    });
+    return { configured: true, reachable: res.ok, bucket: cfg.bucket, code: res.status };
+  } catch {
+    return { configured: true, reachable: false, bucket: cfg.bucket };
+  }
+}
+
 export async function getObject(
   name: string
 ): Promise<{ body: Buffer; contentType: string } | null> {
